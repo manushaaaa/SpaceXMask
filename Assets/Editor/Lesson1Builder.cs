@@ -78,6 +78,15 @@ public static class Lesson1Builder
         engine2.transform.localScale = Vector3.one;
         engine2.transform.localPosition = new Vector3(1.555f, -4.99f, -4.69f);
 
+        // The course's fire prefab is almost completely hidden behind our ship's hull from the
+        // top-down camera. Add dedicated bright exhaust plumes from both nozzles so the engines
+        // read clearly in the Game view and in the built player.
+        Material engineFlameMaterial = CreateOrGetEngineFlameMaterial();
+        CreateEngineFlame(shipRoot.transform, "EngineFlameLeft", new Vector3(-1.555f, -4.86f, -4.72f), engineFlameMaterial, false);
+        CreateEngineFlame(shipRoot.transform, "EngineFlameRight", new Vector3(1.555f, -4.86f, -4.72f), engineFlameMaterial, false);
+        CreateEngineFlame(shipRoot.transform, "EngineCoreLeft", new Vector3(-1.555f, -4.86f, -4.72f), engineFlameMaterial, true);
+        CreateEngineFlame(shipRoot.transform, "EngineCoreRight", new Vector3(1.555f, -4.86f, -4.72f), engineFlameMaterial, true);
+
         // Keep the same child order as in the lesson: Engine, Prefab5, Engine2.
         engine1.transform.SetSiblingIndex(0);
         shipModel.transform.SetSiblingIndex(1);
@@ -166,6 +175,133 @@ public static class Lesson1Builder
         return light;
     }
 
+    private static Material CreateOrGetEngineFlameMaterial()
+    {
+        string materialPath = "Assets/Fx/EngineFlame.mat";
+        Shader shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Fx/EngineFlame.shader");
+        if (shader == null)
+            shader = Shader.Find("SpaceXMask/EngineFlame");
+        if (shader == null)
+            throw new System.Exception("EngineFlame shader was not found.");
+
+        Texture2D glow = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Procedural fire/Textures/FireSphere1.png");
+        if (glow == null)
+            throw new System.Exception("FireSphere1.png was not found.");
+
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (material == null)
+        {
+            Directory.CreateDirectory("Assets/Fx");
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        else
+        {
+            material.shader = shader;
+        }
+
+        material.SetTexture("_MainTex", glow);
+        material.SetColor("_TintColor", new Color(1f, 0.72f, 0.42f, 1f));
+        material.SetFloat("_Intensity", 2.2f);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static void CreateEngineFlame(Transform parent, string name, Vector3 localPosition, Material material, bool core)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        go.transform.localRotation = Quaternion.identity;
+        go.transform.localScale = Vector3.one;
+
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = true;
+        main.prewarm = true;
+        main.playOnAwake = true;
+        main.duration = 3f;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.maxParticles = 240;
+        main.startLifetime = core
+            ? new ParticleSystem.MinMaxCurve(0.28f, 0.42f)
+            : new ParticleSystem.MinMaxCurve(0.45f, 0.68f);
+        main.startSpeed = core
+            ? new ParticleSystem.MinMaxCurve(11.0f, 16.0f)
+            : new ParticleSystem.MinMaxCurve(6.0f, 9.5f);
+        main.startSize = core
+            ? new ParticleSystem.MinMaxCurve(0.55f, 0.95f)
+            : new ParticleSystem.MinMaxCurve(1.30f, 2.10f);
+        main.startColor = new ParticleSystem.MinMaxGradient(Color.white);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.enabled = true;
+        emission.rateOverTime = core ? 55f : 75f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 6f;
+        shape.radius = 0.12f;
+        shape.rotation = new Vector3(0f, 180f, 0f);
+
+        ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.55f),
+            new Keyframe(0.22f, 1f),
+            new Keyframe(0.62f, 0.78f),
+            new Keyframe(1f, 0.05f)));
+
+        Gradient gradient = new Gradient();
+        if (core)
+        {
+            gradient.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1f, 1f, 0.82f), 0f),
+                    new GradientColorKey(new Color(1f, 0.78f, 0.32f), 0.45f),
+                    new GradientColorKey(new Color(1f, 0.36f, 0.08f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(1f, 0.12f),
+                    new GradientAlphaKey(0.85f, 0.55f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+        }
+        else
+        {
+            gradient.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1f, 0.92f, 0.58f), 0f),
+                    new GradientColorKey(new Color(1f, 0.46f, 0.10f), 0.38f),
+                    new GradientColorKey(new Color(0.85f, 0.20f, 0.03f), 0.78f),
+                    new GradientColorKey(new Color(0.35f, 0.04f, 0.01f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(0.9f, 0.14f),
+                    new GradientAlphaKey(0.68f, 0.55f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+        }
+
+        ParticleSystem.ColorOverLifetimeModule colorOverLifetime = ps.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(gradient);
+
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.alignment = ParticleSystemRenderSpace.View;
+    }
+
     /// <summary>
     /// Builds a standalone Windows player into the Build folder.
     /// </summary>
@@ -198,6 +334,11 @@ public static class Lesson1Builder
 
         foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
             ps.Simulate(1.5f, true, true, false);
+        // Newly-created particle systems are stopped after Simulate in edit mode, whereas prefab
+        // instances keep playing. Resume the custom exhaust so it is included in the preview.
+        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+            if (ps.name.StartsWith("EngineFlame") || ps.name.StartsWith("EngineCore"))
+                ps.Play(false);
 
         const int width = 600;
         const int height = 900;

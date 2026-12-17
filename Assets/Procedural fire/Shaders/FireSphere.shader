@@ -20,6 +20,10 @@ Shader "EGA/Particles/FireSphere"
 	{
 		Tags{ "RenderType" = "Transparent"  "Queue" = "Transparent+0" "IgnoreProjector" = "True" "IsEmissive" = "true"  "PreviewType" = "Plane" }
 		Cull Back
+		// Engine exhaust is emitted inside the hull's silhouette. Draw it after opaque geometry
+		// and ignore depth so the flames remain visible from the top-down camera. This matters in
+		// our project because the imported ship model fills more depth than in the original lesson.
+		ZTest Always
 		CGPROGRAM
 		#include "UnityShaderVariables.cginc"
 		#include "UnityCG.cginc"
