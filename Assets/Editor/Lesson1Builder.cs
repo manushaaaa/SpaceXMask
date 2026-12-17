@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Rebuilds the Unity project state from lesson 1 of the Skillbox Unity intensive.
+/// Rebuilds the Unity project state from lessons 1 and 2 of the Skillbox Unity intensive.
 /// Menu: Tools -> Lesson 1 -> Build scene.
 /// Batch: -executeMethod Lesson1Builder.Build
 /// </summary>
@@ -23,6 +23,10 @@ public static class Lesson1Builder
     public static void Build()
     {
         Directory.CreateDirectory("Assets/Scenes");
+        Directory.CreateDirectory("Assets/Prefabs");
+        EnsureTag("Player");
+        EnsureTag("Laser");
+        EnsureTag("GameBoundary");
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -104,6 +108,38 @@ public static class Lesson1Builder
         shipScript.zMax = 30f;
         shipScript.wrapAround = true;
 
+        // ------------------------------------------------------------ Lesson 2: prefabs
+        GameObject laserPrefab = CreateLaserPrefab();
+        GameObject asteroidExplosionPrefab = CreateScaledExplosionPrefab(
+            "Assets/ExplosionEffects/WarFX/_Effects/Explosions/WFX_Explosion StarSmoke.prefab",
+            "Assets/Prefabs/AsteroidExplosion Variant.prefab", 4f);
+        GameObject shipExplosionPrefab = CreateScaledExplosionPrefab(
+            "Assets/ExplosionEffects/WarFX/_Effects/Explosions/WFX_ExplosiveSmoke Big Alt.prefab",
+            "Assets/Prefabs/ShipExplosion Variant.prefab", 5f);
+        GameObject asteroidPrefab = CreateAsteroidPrefab(asteroidExplosionPrefab, shipExplosionPrefab);
+
+        // ------------------------------------------------------------ LaserGun + shooting
+        GameObject laserGun = new GameObject("LaserGun");
+        laserGun.transform.SetParent(shipRoot.transform, false);
+        // X/Z — нос корабля. По Y выстрел идёт в плоскости центров астероидов (Y=0):
+        // так сфера даже самого маленького астероида гарантированно пересекается с
+        // капсульным коллайдером лазера. Камера ортографическая сверху, поэтому
+        // по картинке высота выстрела не меняется.
+        laserGun.transform.localPosition = new Vector3(0f, 0f, 6.0f);
+        laserGun.transform.localRotation = Quaternion.identity;
+        laserGun.transform.localScale = Vector3.one;
+        shipScript.LaserShot = laserPrefab;
+        shipScript.LaserGun = laserGun.transform;
+        shipScript.shotDelay = 0.3f;
+
+        // Корабль — триггер, чтобы астероид мог его обнаружить. Корпус нашей модели лежит
+        // ниже корня, поэтому центр коробки совмещён с визуальным центром корабля.
+        shipRoot.tag = "Player";
+        BoxCollider shipCollider = shipRoot.AddComponent<BoxCollider>();
+        shipCollider.isTrigger = true;
+        shipCollider.center = new Vector3(0f, -4.28f, -0.13f);
+        shipCollider.size = new Vector3(10f, 5.07f, 9.5f);
+
         // ------------------------------------------------------------ Star Light
         Light starLight = CreateDirectionalLight(
             "Star Light",
@@ -122,6 +158,7 @@ public static class Lesson1Builder
         if (nebula == null)
             throw new System.Exception("nebula_tile.mat was not found. Import Space_Assets.unitypackage first.");
         background.GetComponent<MeshRenderer>().sharedMaterial = nebula;
+        Object.DestroyImmediate(background.GetComponent<MeshCollider>());
 
         // ------------------------------------------------------------ Void Light
         CreateDirectionalLight(
@@ -138,6 +175,28 @@ public static class Lesson1Builder
             new Vector3(135f, -180f, 0f),
             Color.white,
             0.5f);
+
+        // ------------------------------------------------------------ Lesson 2: asteroid emitter
+        GameObject emitter = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        emitter.name = "AsteroidEmitter";
+        emitter.transform.position = new Vector3(0f, 0f, 66f);
+        emitter.transform.localScale = new Vector3(65.39f, 15f, 15f);
+        Object.DestroyImmediate(emitter.GetComponent<BoxCollider>());
+        emitter.GetComponent<MeshRenderer>().enabled = false;
+        EmitterScript emitterScript = emitter.AddComponent<EmitterScript>();
+        emitterScript.Asteroid = asteroidPrefab;
+        emitterScript.minDelay = 0.3f;
+        emitterScript.maxDelay = 0.9f;
+
+        // ------------------------------------------------------------ Lesson 2: game boundary
+        GameObject boundary = new GameObject("GameBoundary");
+        boundary.tag = "GameBoundary";
+        boundary.transform.position = Vector3.zero;
+        BoxCollider boundaryCollider = boundary.AddComponent<BoxCollider>();
+        boundaryCollider.isTrigger = true;
+        boundaryCollider.center = Vector3.zero;
+        boundaryCollider.size = new Vector3(300f, 100f, 300f);
+        boundary.AddComponent<BoundaryScript>();
 
         // ------------------------------------------------------------ Project settings
         PlayerSettings.productName = "Space X Mask";
@@ -158,7 +217,152 @@ public static class Lesson1Builder
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        Debug.Log("Lesson 1 scene built: " + ScenePath);
+        Debug.Log("Lesson 1 + 2 scene built: " + ScenePath);
+    }
+
+    private static void EnsureTag(string tagName)
+    {
+        UnityEditor.SerializedObject tagManager = new UnityEditor.SerializedObject(
+            AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        SerializedProperty tags = tagManager.FindProperty("tags");
+        for (int i = 0; i < tags.arraySize; i++)
+            if (tags.GetArrayElementAtIndex(i).stringValue == tagName)
+                return;
+
+        tags.InsertArrayElementAtIndex(tags.arraySize);
+        tags.GetArrayElementAtIndex(tags.arraySize - 1).stringValue = tagName;
+        tagManager.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssets();
+    }
+
+    private static GameObject SavePrefabAndDestroy(GameObject root, string prefabPath)
+    {
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+        Object.DestroyImmediate(root);
+        if (prefab == null)
+            throw new System.Exception("Prefab was not saved: " + prefabPath);
+        return prefab;
+    }
+
+    private static GameObject CreateLaserPrefab()
+    {
+        const string prefabPath = "Assets/Prefabs/Laser.prefab";
+        Material laserMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Space/Materials/lazer_yellow.mat");
+        if (laserMaterial == null)
+            throw new System.Exception("lazer_yellow.mat was not found.");
+
+        GameObject root = new GameObject("Laser");
+        root.tag = "Laser";
+
+        Rigidbody body = root.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.constraints = RigidbodyConstraints.FreezeRotation;
+
+        LaserScript laser = root.AddComponent<LaserScript>();
+        laser.speed = 60f;
+
+        CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
+        collider.isTrigger = true;
+        collider.direction = 2; // Z
+        collider.radius = 0.55f;
+        collider.height = 3f;
+        collider.center = Vector3.zero;
+
+        // В уроке светящийся LaserShot — квадрат с материалом lazer_yellow,
+        // повёрнутый по X на 90 градусов и растянутый до масштаба (6, 6, 1).
+        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        visual.name = "LaserShot";
+        visual.transform.SetParent(root.transform, false);
+        visual.transform.localPosition = Vector3.zero;
+        visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        visual.transform.localScale = new Vector3(6f, 6f, 1f);
+        Object.DestroyImmediate(visual.GetComponent<Collider>());
+        MeshRenderer meshRenderer = visual.GetComponent<MeshRenderer>();
+        meshRenderer.sharedMaterial = laserMaterial;
+        meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        meshRenderer.receiveShadows = false;
+
+        GameObject laserFirePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Procedural fire/Prefabs/Magic fire pro yellow.prefab");
+        if (laserFirePrefab == null)
+            throw new System.Exception("Magic fire pro yellow.prefab was not found.");
+        GameObject laserFire = (GameObject)PrefabUtility.InstantiatePrefab(laserFirePrefab);
+        laserFire.name = "Magic fire pro yellow";
+        laserFire.transform.SetParent(root.transform, false);
+        laserFire.transform.localPosition = Vector3.zero;
+        laserFire.transform.localRotation = Quaternion.identity;
+        laserFire.transform.localScale = Vector3.one;
+
+        return SavePrefabAndDestroy(root, prefabPath);
+    }
+
+    private static GameObject CreateScaledExplosionPrefab(string sourcePath, string prefabPath, float scale)
+    {
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
+        if (source == null)
+            throw new System.Exception("Explosion prefab was not found: " + sourcePath);
+
+        // Обёртка с началом координат в (0,0,0): внутрь кладём исходный эффект без его
+        // авторского смещения по Y, иначе при масштабе 4–5 эффект ушёл бы за камеру.
+        GameObject root = new GameObject(Path.GetFileNameWithoutExtension(prefabPath));
+        GameObject effect = (GameObject)PrefabUtility.InstantiatePrefab(source);
+        effect.transform.SetParent(root.transform, false);
+        effect.transform.localPosition = Vector3.zero;
+        effect.transform.localRotation = Quaternion.identity;
+        effect.transform.localScale = Vector3.one * scale;
+
+        return SavePrefabAndDestroy(root, prefabPath);
+    }
+
+    private static GameObject CreateAsteroidPrefab(GameObject asteroidExplosion, GameObject shipExplosion)
+    {
+        const string prefabPath = "Assets/Prefabs/Asteroid.prefab";
+        GameObject asteroidModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/AsteroidPack/Asteroid_02_M.fbx");
+        if (asteroidModel == null)
+            throw new System.Exception("Asteroid_02_M.fbx was not found.");
+
+        GameObject root = new GameObject("Asteroid");
+
+        GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(asteroidModel);
+        model.name = "Asteroid_02_M";
+        model.transform.SetParent(root.transform, false);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one * 13f;
+
+        // FBX подставляет встроенную пустую копию материала без текстур. Назначаем
+        // внешний материал из AsteroidPack, чтобы астероиды были каменными, а не белыми.
+        Material asteroidMaterial = AssetDatabase.LoadAssetAtPath<Material>(
+            "Assets/AsteroidPack/Materials/Asteroid_02_M.mat");
+        if (asteroidMaterial == null)
+            throw new System.Exception("Asteroid_02_M.mat was not found.");
+        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+                materials[i] = asteroidMaterial;
+            renderer.sharedMaterials = materials;
+        }
+
+        Rigidbody body = root.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.angularDamping = 0f;
+
+        SphereCollider collider = root.AddComponent<SphereCollider>();
+        collider.isTrigger = true;
+        collider.center = Vector3.zero;
+        collider.radius = 5f;
+
+        AsteroidScript script = root.AddComponent<AsteroidScript>();
+        script.rotationSpeed = 20f;
+        script.minSpeed = 30f;
+        script.maxSpeed = 50f;
+        script.AsteroidExplosion = asteroidExplosion;
+        script.ShipExplosion = shipExplosion;
+
+        return SavePrefabAndDestroy(root, prefabPath);
     }
 
     private static Light CreateDirectionalLight(string name, Vector3 position, Vector3 euler, Color color, float intensity)
@@ -332,11 +536,11 @@ public static class Lesson1Builder
         EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         Camera camera = GameObject.Find("Main Camera").GetComponent<Camera>();
 
-        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>())
             ps.Simulate(1.5f, true, true, false);
         // Newly-created particle systems are stopped after Simulate in edit mode, whereas prefab
         // instances keep playing. Resume the custom exhaust so it is included in the preview.
-        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>())
             if (ps.name.StartsWith("EngineFlame") || ps.name.StartsWith("EngineCore"))
                 ps.Play(false);
 
