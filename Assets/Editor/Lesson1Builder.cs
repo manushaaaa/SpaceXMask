@@ -106,7 +106,7 @@ public static class Lesson1Builder
         shipScript.xMax = 28f;
         shipScript.zMin = -48f;
         shipScript.zMax = 30f;
-        shipScript.wrapAround = true;
+        shipScript.wrapAround = false;
 
         // ------------------------------------------------------------ Lesson 2: prefabs
         GameObject laserPrefab = CreateLaserPrefab();

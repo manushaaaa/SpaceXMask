@@ -9,8 +9,8 @@ public class ShipScript : MonoBehaviour
     Rigidbody Ship;
     public float xMin = -28f, xMax = 28f, zMin = -48f, zMax = 30f;
 
-    [Tooltip("Домашнее задание урока 1: плавный переход корабля через границы игрового поля.")]
-    public bool wrapAround = true;
+    [Tooltip("Необязательный перенос через край. По умолчанию выключен: у границ корабль останавливается.")]
+    public bool wrapAround = false;
 
     [Header("Стрельба (урок 2)")]
     [Tooltip("Префаб лазерного выстрела.")]
