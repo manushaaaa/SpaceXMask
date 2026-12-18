@@ -21,6 +21,17 @@ public class ShipScript : MonoBehaviour
     public float shotDelay = 0.3f;
     private float nextShotTime;
 
+    [Header("Боковые пушки (финальное ДЗ)")]
+    [Tooltip("Левая боковая пушка: выстрел влево-вверх под 45°.")]
+    public Transform LaserGunLeft;
+    [Tooltip("Правая боковая пушка: выстрел вправо-вверх под 45°.")]
+    public Transform LaserGunRight;
+    [Tooltip("Пауза боковых пушек: в 4 раза меньше основной (0.3 / 4 = 0.075 с).")]
+    public float sideShotDelay = 0.075f;
+    [Tooltip("Размер бокового выстрела относительно основного.")]
+    public float sideShotScale = 0.25f;
+    private float nextSideShotTime;
+
     // Start is called before the first frame update
     void Start()
     {
@@ -30,6 +41,10 @@ public class ShipScript : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        GameControllerScript game = GameControllerScript.Instance;
+        if (game == null || !game.isStarted || game.isGameOver)
+            return;
+
         float moveVertical = Input.GetAxis("Vertical");
         float moveHorizontal = Input.GetAxis("Horizontal");
 
@@ -58,10 +73,35 @@ public class ShipScript : MonoBehaviour
         Ship.rotation = Quaternion.Euler(Ship.linearVelocity.z * tilt, 0, -Ship.linearVelocity.x * tilt);
 
         // Fire1 — левая кнопка мыши (стандартная ось Unity); выстрел с паузой shotDelay.
-        if (Input.GetButton("Fire1") && Time.time > nextShotTime && LaserShot != null && LaserGun != null)
+        if (Input.GetButton("Fire1"))
         {
-            Instantiate(LaserShot, LaserGun.position, Quaternion.identity);
-            nextShotTime = Time.time + shotDelay;
+            if (Time.time > nextShotTime && LaserShot != null && LaserGun != null)
+            {
+                Instantiate(LaserShot, LaserGun.position, Quaternion.identity);
+                nextShotTime = Time.time + shotDelay;
+            }
+
+            // Боковые пушки: в 4 раза меньше, в 4 раза чаще, под углом ±45°.
+            if (Time.time > nextSideShotTime && LaserShot != null)
+            {
+                FireSideGun(LaserGunLeft, -45f);
+                FireSideGun(LaserGunRight, 45f);
+                nextSideShotTime = Time.time + sideShotDelay;
+            }
         }
+    }
+
+    private void FireSideGun(Transform gun, float yaw)
+    {
+        if (gun == null)
+            return;
+
+        GameObject shot = Instantiate(LaserShot, gun.position, Quaternion.Euler(0f, yaw, 0f));
+        shot.transform.localScale = Vector3.one * sideShotScale;
+
+        // Боковые пушки стреляют намного чаще, поэтому их звук тише.
+        AudioSource shotAudio = shot.GetComponent<AudioSource>();
+        if (shotAudio != null)
+            shotAudio.volume = 0.12f;
     }
 }

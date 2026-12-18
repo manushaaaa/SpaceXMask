@@ -27,6 +27,8 @@ public static class Lesson1Builder
         EnsureTag("Player");
         EnsureTag("Laser");
         EnsureTag("GameBoundary");
+        EnsureTag("Enemy");
+        EnsureTag("EnemyLaser");
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -112,11 +114,18 @@ public static class Lesson1Builder
         GameObject laserPrefab = CreateLaserPrefab();
         GameObject asteroidExplosionPrefab = CreateScaledExplosionPrefab(
             "Assets/ExplosionEffects/WarFX/_Effects/Explosions/WFX_Explosion StarSmoke.prefab",
-            "Assets/Prefabs/AsteroidExplosion Variant.prefab", 4f);
+            "Assets/Prefabs/AsteroidExplosion Variant.prefab", 4f,
+            "Assets/Sounds/Explosions/Grenade5Short.wav");
         GameObject shipExplosionPrefab = CreateScaledExplosionPrefab(
             "Assets/ExplosionEffects/WarFX/_Effects/Explosions/WFX_ExplosiveSmoke Big Alt.prefab",
-            "Assets/Prefabs/ShipExplosion Variant.prefab", 5f);
-        GameObject asteroidPrefab = CreateAsteroidPrefab(asteroidExplosionPrefab, shipExplosionPrefab);
+            "Assets/Prefabs/ShipExplosion Variant.prefab", 5f,
+            "Assets/Sounds/Explosions/Grenade10Short.wav");
+        GameObject asteroidSmall = CreateAsteroidPrefab("Assets/Prefabs/AsteroidSmall.prefab",
+            "Asteroid_01_S", 2.8f, 42f, 60f, 30f, 10, asteroidExplosionPrefab);
+        GameObject asteroidMedium = CreateAsteroidPrefab("Assets/Prefabs/Asteroid.prefab",
+            "Asteroid_02_M", 5f, 30f, 50f, 20f, 10, asteroidExplosionPrefab);
+        GameObject asteroidLarge = CreateAsteroidPrefab("Assets/Prefabs/AsteroidLarge.prefab",
+            "Asteroid_03_L", 6.4f, 22f, 36f, 12f, 10, asteroidExplosionPrefab);
 
         // ------------------------------------------------------------ LaserGun + shooting
         GameObject laserGun = new GameObject("LaserGun");
@@ -184,7 +193,7 @@ public static class Lesson1Builder
         Object.DestroyImmediate(emitter.GetComponent<BoxCollider>());
         emitter.GetComponent<MeshRenderer>().enabled = false;
         EmitterScript emitterScript = emitter.AddComponent<EmitterScript>();
-        emitterScript.Asteroid = asteroidPrefab;
+        emitterScript.Asteroids = new[] { asteroidSmall, asteroidMedium, asteroidLarge };
         emitterScript.minDelay = 0.3f;
         emitterScript.maxDelay = 0.9f;
 
@@ -197,6 +206,9 @@ public static class Lesson1Builder
         boundaryCollider.center = Vector3.zero;
         boundaryCollider.size = new Vector3(300f, 100f, 300f);
         boundary.AddComponent<BoundaryScript>();
+
+        // ------------------------------------------------------------ Lesson 3 + финальное ДЗ
+        Lesson3Setup.Apply(shipRoot, background, shipScript);
 
         // ------------------------------------------------------------ Project settings
         PlayerSettings.productName = "Space X Mask";
@@ -217,11 +229,14 @@ public static class Lesson1Builder
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        Debug.Log("Lesson 1 + 2 scene built: " + ScenePath);
+        Debug.Log("Lessons 1, 2, 3 scene built: " + ScenePath);
     }
 
     private static void EnsureTag(string tagName)
     {
+        if (System.Array.IndexOf(UnityEditorInternal.InternalEditorUtility.tags, tagName) >= 0)
+            return;
+
         UnityEditor.SerializedObject tagManager = new UnityEditor.SerializedObject(
             AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
         SerializedProperty tags = tagManager.FindProperty("tags");
@@ -261,6 +276,12 @@ public static class Lesson1Builder
 
         LaserScript laser = root.AddComponent<LaserScript>();
         laser.speed = 60f;
+        AudioSource laserAudio = root.AddComponent<AudioSource>();
+        laserAudio.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/Laser/Laser13.wav");
+        if (laserAudio.clip == null)
+            throw new System.Exception("Laser13.wav was not found.");
+        laserAudio.playOnAwake = true;
+        laserAudio.loop = false;
 
         CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
         collider.isTrigger = true;
@@ -297,7 +318,7 @@ public static class Lesson1Builder
         return SavePrefabAndDestroy(root, prefabPath);
     }
 
-    private static GameObject CreateScaledExplosionPrefab(string sourcePath, string prefabPath, float scale)
+    private static GameObject CreateScaledExplosionPrefab(string sourcePath, string prefabPath, float scale, string audioPath)
     {
         GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
         if (source == null)
@@ -312,21 +333,28 @@ public static class Lesson1Builder
         effect.transform.localRotation = Quaternion.identity;
         effect.transform.localScale = Vector3.one * scale;
 
+        AudioSource audio = root.AddComponent<AudioSource>();
+        audio.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(audioPath);
+        if (audio.clip == null)
+            throw new System.Exception("Explosion audio was not found: " + audioPath);
+        audio.playOnAwake = true;
+        audio.loop = false;
+
         return SavePrefabAndDestroy(root, prefabPath);
     }
 
-    private static GameObject CreateAsteroidPrefab(GameObject asteroidExplosion, GameObject shipExplosion)
+    private static GameObject CreateAsteroidPrefab(string prefabPath, string modelName, float colliderRadius,
+        float minSpeed, float maxSpeed, float rotationSpeed, int pointValue, GameObject asteroidExplosion)
     {
-        const string prefabPath = "Assets/Prefabs/Asteroid.prefab";
         GameObject asteroidModel = AssetDatabase.LoadAssetAtPath<GameObject>(
-            "Assets/AsteroidPack/Asteroid_02_M.fbx");
+            "Assets/AsteroidPack/" + modelName + ".fbx");
         if (asteroidModel == null)
-            throw new System.Exception("Asteroid_02_M.fbx was not found.");
+            throw new System.Exception(modelName + ".fbx was not found.");
 
         GameObject root = new GameObject("Asteroid");
 
         GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(asteroidModel);
-        model.name = "Asteroid_02_M";
+        model.name = modelName;
         model.transform.SetParent(root.transform, false);
         model.transform.localPosition = Vector3.zero;
         model.transform.localRotation = Quaternion.identity;
@@ -335,9 +363,9 @@ public static class Lesson1Builder
         // FBX подставляет встроенную пустую копию материала без текстур. Назначаем
         // внешний материал из AsteroidPack, чтобы астероиды были каменными, а не белыми.
         Material asteroidMaterial = AssetDatabase.LoadAssetAtPath<Material>(
-            "Assets/AsteroidPack/Materials/Asteroid_02_M.mat");
+            "Assets/AsteroidPack/Materials/" + modelName + ".mat");
         if (asteroidMaterial == null)
-            throw new System.Exception("Asteroid_02_M.mat was not found.");
+            throw new System.Exception(modelName + ".mat was not found.");
         foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
         {
             Material[] materials = renderer.sharedMaterials;
@@ -353,14 +381,14 @@ public static class Lesson1Builder
         SphereCollider collider = root.AddComponent<SphereCollider>();
         collider.isTrigger = true;
         collider.center = Vector3.zero;
-        collider.radius = 5f;
+        collider.radius = colliderRadius;
 
         AsteroidScript script = root.AddComponent<AsteroidScript>();
-        script.rotationSpeed = 20f;
-        script.minSpeed = 30f;
-        script.maxSpeed = 50f;
+        script.rotationSpeed = rotationSpeed;
+        script.minSpeed = minSpeed;
+        script.maxSpeed = maxSpeed;
+        script.pointValue = pointValue;
         script.AsteroidExplosion = asteroidExplosion;
-        script.ShipExplosion = shipExplosion;
 
         return SavePrefabAndDestroy(root, prefabPath);
     }

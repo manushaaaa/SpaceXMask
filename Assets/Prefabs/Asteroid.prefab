@@ -98,8 +98,8 @@ MonoBehaviour:
   rotationSpeed: 20
   minSpeed: 30
   maxSpeed: 50
+  pointValue: 10
   AsteroidExplosion: {fileID: 2277118208904215426, guid: 05140c4e079e5fa459d9f8f48d977a07, type: 3}
-  ShipExplosion: {fileID: 7706924879654579397, guid: 97c76a4bd76efa843b9e2c7086091193, type: 3}
 --- !u!1001 &8049786221037304923
 PrefabInstance:
   m_ObjectHideFlags: 0

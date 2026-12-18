@@ -13,6 +13,8 @@ public class LaserScript : MonoBehaviour
     private void Start()
     {
         body = GetComponent<Rigidbody>();
-        body.linearVelocity = new Vector3(0f, 0f, speed);
+        // Летим вдоль локальной оси Z: основной лазер направлен вверх, а боковые
+        // пушки разворачиваются на ±45° вокруг Y.
+        body.linearVelocity = transform.forward * speed;
     }
 }

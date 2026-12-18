@@ -4,9 +4,11 @@
 TagManager:
   serializedVersion: 3
   tags:
-  - Player
   - Laser
   - GameBoundary
+  - FxTemporaire
+  - Enemy
+  - EnemyLaser
   layers:
   - Default
   - TransparentFX
