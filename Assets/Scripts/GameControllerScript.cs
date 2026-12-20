@@ -213,6 +213,10 @@ public class GameControllerScript : MonoBehaviour
             shieldVisual.SetActive(false);
         if (ship != null)
             ship.SetActive(false);
+
+        // После гибели корабля вверху остаётся итоговая продолжительность игры.
+        if (timeText != null)
+            timeText.text = "Время: " + (Time.time - startTime).ToString("0.0") + " с";
     }
 
     private void UpdateLivesUI()

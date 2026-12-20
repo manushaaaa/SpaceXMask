@@ -115,30 +115,17 @@ public static class Lesson3Setup
     private static GameObject CreateEnemyLaserPrefab()
     {
         const string prefabPath = "Assets/Prefabs/EnemyLaser.prefab";
-        // Вражеский выстрел использует тот же визуал, что и лазер игрока.
-        // Отличается тег и скрипт, чтобы он не наносил урон врагам и не давал очки.
-        GameObject source = LoadAsset<GameObject>("Assets/Prefabs/Laser.prefab");
-        GameObject root = Object.Instantiate(source);
-        root.name = "EnemyLaser";
+        // По условию ДЗ вражеский лазер должен отличаться от лазера игрока:
+        // используем синий материал, а не жёлтый визуал Laser.prefab.
+        GameObject root = new GameObject("EnemyLaser");
         root.tag = "EnemyLaser";
 
-        LaserScript playerLaser = root.GetComponent<LaserScript>();
-        if (playerLaser != null)
-            Object.DestroyImmediate(playerLaser);
-        AudioSource playerAudio = root.GetComponent<AudioSource>();
-        if (playerAudio != null)
-            Object.DestroyImmediate(playerAudio);
-
-        Rigidbody body = root.GetComponent<Rigidbody>();
-        if (body == null)
-            body = root.AddComponent<Rigidbody>();
+        Rigidbody body = root.AddComponent<Rigidbody>();
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.constraints = RigidbodyConstraints.FreezeRotation;
 
-        CapsuleCollider collider = root.GetComponent<CapsuleCollider>();
-        if (collider == null)
-            collider = root.AddComponent<CapsuleCollider>();
+        CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
         collider.isTrigger = true;
         collider.direction = 2;
         collider.radius = 0.45f;
@@ -146,6 +133,18 @@ public static class Lesson3Setup
         collider.center = Vector3.zero;
 
         root.AddComponent<EnemyLaserScript>();
+
+        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        visual.name = "EnemyLaserShot";
+        visual.transform.SetParent(root.transform, false);
+        visual.transform.localPosition = Vector3.zero;
+        visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        visual.transform.localScale = new Vector3(3.4f, 3.4f, 1f);
+        Object.DestroyImmediate(visual.GetComponent<Collider>());
+        MeshRenderer renderer = visual.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = LoadAsset<Material>("Assets/Space/Materials/lazer_blue.mat");
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
 
         return SavePrefabAndDestroy(root, prefabPath);
     }
