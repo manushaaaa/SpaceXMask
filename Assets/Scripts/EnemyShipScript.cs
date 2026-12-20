@@ -18,7 +18,6 @@ public class EnemyShipScript : MonoBehaviour
     public GameObject EnemyLaserPrefab;
 
     [Header("Гибель")]
-    public int pointValue = 25;
     public GameObject ExplosionPrefab;
 
     private Rigidbody body;
@@ -126,8 +125,6 @@ public class EnemyShipScript : MonoBehaviour
 
         if (other.CompareTag("Laser"))
         {
-            if (GameControllerScript.Instance != null)
-                GameControllerScript.Instance.IncreaseScore(pointValue);
             Destroy(other.gameObject);
             Explode();
             return;

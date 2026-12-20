@@ -53,8 +53,6 @@ public static class Lesson3Setup
         game.medkitPrefab = medkit;
         game.enemyPrefab = enemy;
         game.startingLives = 3;
-        game.maxShields = 3;
-        game.invulnerabilityAfterHit = 0.9f;
         game.shieldBaseScale = 9f;
         game.shieldScalePerExtra = 0.45f;
         game.bonusInterval = 10f;
@@ -63,7 +61,7 @@ public static class Lesson3Setup
         game.spawnHalfWidth = 22f;
 
         AssignShipVisualizers(shipRoot, ship);
-        BuildUi(game, enemy);
+        BuildUi(game);
     }
 
     // ------------------------------------------------------------------ background
@@ -83,27 +81,6 @@ public static class Lesson3Setup
         // Удалить скрипты, если копия когда-либо получит их от исходника.
         foreach (MonoBehaviour mono in copy.GetComponentsInChildren<MonoBehaviour>(true))
             Object.DestroyImmediate(mono);
-
-        // Исходная текстура nebula_tile не стыкуется сама с собой: на границе была бы
-        // видна линия. Для прокрутки используем подготовленную бесшовную по вертикали
-        // версию (края сведены кроссфейдом) в копии того же материала.
-        Material originalMaterial = LoadAsset<Material>("Assets/Space/nebula_tile.mat");
-        Texture2D seamlessTexture = LoadAsset<Texture2D>("Assets/Fx/nebula_scrolling.jpg");
-        const string scrollingMaterialPath = "Assets/Fx/nebula_scrolling.mat";
-        Material scrollingMaterial = AssetDatabase.LoadAssetAtPath<Material>(scrollingMaterialPath);
-        if (scrollingMaterial == null)
-        {
-            scrollingMaterial = new Material(originalMaterial);
-            AssetDatabase.CreateAsset(scrollingMaterial, scrollingMaterialPath);
-        }
-        else
-        {
-            scrollingMaterial.CopyPropertiesFromMaterial(originalMaterial);
-        }
-        scrollingMaterial.mainTexture = seamlessTexture;
-        EditorUtility.SetDirty(scrollingMaterial);
-        background.GetComponent<MeshRenderer>().sharedMaterial = scrollingMaterial;
-        copy.GetComponent<MeshRenderer>().sharedMaterial = scrollingMaterial;
 
         ScrollerScript scroller = background.AddComponent<ScrollerScript>();
         scroller.speed = 18f;
@@ -138,33 +115,37 @@ public static class Lesson3Setup
     private static GameObject CreateEnemyLaserPrefab()
     {
         const string prefabPath = "Assets/Prefabs/EnemyLaser.prefab";
-        GameObject root = new GameObject("EnemyLaser");
+        // Вражеский выстрел использует тот же визуал, что и лазер игрока.
+        // Отличается тег и скрипт, чтобы он не наносил урон врагам и не давал очки.
+        GameObject source = LoadAsset<GameObject>("Assets/Prefabs/Laser.prefab");
+        GameObject root = Object.Instantiate(source);
+        root.name = "EnemyLaser";
         root.tag = "EnemyLaser";
 
-        Rigidbody body = root.AddComponent<Rigidbody>();
+        LaserScript playerLaser = root.GetComponent<LaserScript>();
+        if (playerLaser != null)
+            Object.DestroyImmediate(playerLaser);
+        AudioSource playerAudio = root.GetComponent<AudioSource>();
+        if (playerAudio != null)
+            Object.DestroyImmediate(playerAudio);
+
+        Rigidbody body = root.GetComponent<Rigidbody>();
+        if (body == null)
+            body = root.AddComponent<Rigidbody>();
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.constraints = RigidbodyConstraints.FreezeRotation;
-        root.AddComponent<EnemyLaserScript>();
 
-        CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
+        CapsuleCollider collider = root.GetComponent<CapsuleCollider>();
+        if (collider == null)
+            collider = root.AddComponent<CapsuleCollider>();
         collider.isTrigger = true;
         collider.direction = 2;
         collider.radius = 0.45f;
         collider.height = 2.4f;
         collider.center = Vector3.zero;
 
-        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        visual.name = "EnemyLaserShot";
-        visual.transform.SetParent(root.transform, false);
-        visual.transform.localPosition = Vector3.zero;
-        visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        visual.transform.localScale = new Vector3(3.4f, 3.4f, 1f);
-        Object.DestroyImmediate(visual.GetComponent<Collider>());
-        MeshRenderer renderer = visual.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = LoadAsset<Material>("Assets/Space/Materials/lazer_blue.mat");
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
+        root.AddComponent<EnemyLaserScript>();
 
         return SavePrefabAndDestroy(root, prefabPath);
     }
@@ -184,15 +165,6 @@ public static class Lesson3Setup
         model.transform.localRotation = Quaternion.identity;
         model.transform.localScale = Vector3.one * 0.075f;
 
-        Material enemyMaterial = CreateOrUpdateEnemyMaterial();
-        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
-        {
-            Material[] materials = renderer.sharedMaterials;
-            for (int i = 0; i < materials.Length; i++)
-                materials[i] = enemyMaterial;
-            renderer.sharedMaterials = materials;
-        }
-
         Rigidbody body = root.AddComponent<Rigidbody>();
         body.useGravity = false;
         body.constraints = RigidbodyConstraints.FreezeRotation;
@@ -209,33 +181,9 @@ public static class Lesson3Setup
         enemy.shootInterval = 1.7f;
         enemy.shotSpeed = 30f;
         enemy.EnemyLaserPrefab = enemyLaser;
-        enemy.pointValue = 25;
         enemy.ExplosionPrefab = explosionPrefab;
 
         return SavePrefabAndDestroy(root, prefabPath);
-    }
-
-    private static Material CreateOrUpdateEnemyMaterial()
-    {
-        string path = "Assets/Fx/EnemyShip.mat";
-        Material original = LoadAsset<Material>("Assets/Space/Models/Materials/Nave_D.mat");
-        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material == null)
-        {
-            material = new Material(original);
-            AssetDatabase.CreateAsset(material, path);
-        }
-        else
-        {
-            material.CopyPropertiesFromMaterial(original);
-        }
-
-        material.name = "EnemyShip";
-        material.SetColor("_Color", new Color(1f, 0.43f, 0.32f, 1f));
-        material.EnableKeyword("_EMISSION");
-        material.SetColor("_EmissionColor", new Color(0.20f, 0.025f, 0.012f, 1f));
-        EditorUtility.SetDirty(material);
-        return material;
     }
 
     private static GameObject CreateMedkitPrefab()
@@ -296,7 +244,7 @@ public static class Lesson3Setup
     }
 
     // ------------------------------------------------------------------ UI
-    private static void BuildUi(GameControllerScript game, GameObject enemyPrefab)
+    private static void BuildUi(GameControllerScript game)
     {
         GameObject canvasObject = new GameObject("Canvas");
         Canvas canvas = canvasObject.AddComponent<Canvas>();
@@ -328,10 +276,6 @@ public static class Lesson3Setup
         game.bonusText = CreateUiText(canvasObject.transform, "BonusText", "Бонус через: 10 с",
             24, TextAnchor.UpperRight, new Vector2(1f, 1f), new Vector2(-20f, -76f),
             new Vector2(300f, 38f), white);
-        game.difficultyText = CreateUiText(canvasObject.transform, "DifficultyText", "Сложность: 1",
-            24, TextAnchor.UpperRight, new Vector2(1f, 1f), new Vector2(-20f, -116f),
-            new Vector2(300f, 38f), white);
-
         // ------------------------------------------------------------ Menu
         GameObject menu = CreateStretchImage(canvasObject.transform, "Menu",
             new Color(1f, 1f, 1f, 1f), menuSprite);
@@ -339,46 +283,12 @@ public static class Lesson3Setup
         menuImage.material = LoadAsset<Material>("Assets/Menu/MenuMaterial.mat");
         menuImage.raycastTarget = true;
 
-        Text title = CreateUiText(menu.transform, "Title", "SPACE X MASK",
-            58, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 310f),
-            new Vector2(560f, 80f), Color.white);
-        title.fontStyle = FontStyle.Bold;
-        Text subtitle = CreateUiText(menu.transform, "Subtitle",
-            "СОБИРАЕМ НАСТОЯЩИЙ КОСМОС",
-            22, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 247f),
-            new Vector2(560f, 38f), new Color(0.82f, 0.93f, 1f, 1f));
-        CreateUiText(menu.transform, "Hint",
-            "Стрелки / WASD — движение\nЛКМ — огонь",
-            27, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, -20f),
-            new Vector2(560f, 88f), Color.white);
         game.startButton = CreateUiButton(menu.transform, "StartButton", "KAVABANGA",
             new Vector2(0f, -240f), new Vector2(300f, 60f), 30,
             new Color(1f, 0.60f, 0.12f, 1f),
             new Color(1f, 0.72f, 0.25f, 1f),
             new Color(0.80f, 0.42f, 0.05f, 1f));
         game.menu = menu;
-
-        // ------------------------------------------------------------ Game over
-        GameObject gameOver = CreateStretchImage(canvasObject.transform, "GameOverPanel",
-            new Color(0.015f, 0.02f, 0.055f, 0.78f), null);
-        gameOver.GetComponent<Image>().raycastTarget = true;
-        Text gameOverTitle = CreateUiText(gameOver.transform, "GameOverTitle", "ИГРА ОКОНЧЕНА",
-            56, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 170f),
-            new Vector2(560f, 80f), Color.white);
-        gameOverTitle.fontStyle = FontStyle.Bold;
-        game.finalScoreText = CreateUiText(gameOver.transform, "FinalScoreText", "Счёт: 0",
-            38, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 70f),
-            new Vector2(560f, 60f), Color.white);
-        game.finalTimeText = CreateUiText(gameOver.transform, "FinalTimeText", "Время: 0.0 с",
-            32, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f),
-            new Vector2(560f, 50f), Color.white);
-        game.restartButton = CreateUiButton(gameOver.transform, "RestartButton", "ЗАНОВО",
-            new Vector2(0f, -150f), new Vector2(300f, 60f), 30,
-            new Color(1f, 0.60f, 0.12f, 1f),
-            new Color(1f, 0.72f, 0.25f, 1f),
-            new Color(0.80f, 0.42f, 0.05f, 1f));
-        game.gameOverPanel = gameOver;
-        gameOver.SetActive(false);
     }
 
     private static Text CreateUiText(Transform parent, string name, string content,
@@ -405,9 +315,6 @@ public static class Lesson3Setup
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         text.verticalOverflow = VerticalWrapMode.Overflow;
 
-        Shadow shadow = go.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
-        shadow.effectDistance = new Vector2(2f, -2f);
         return text;
     }
 

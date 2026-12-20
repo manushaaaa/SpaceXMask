@@ -21,7 +21,7 @@ public class ShipScript : MonoBehaviour
     public float shotDelay = 0.3f;
     private float nextShotTime;
 
-    [Header("Боковые пушки (финальное ДЗ)")]
+    [Header("Боковые пушки (финальное ДЗ, Fire2)")]
     [Tooltip("Левая боковая пушка: выстрел влево-вверх под 45°.")]
     public Transform LaserGunLeft;
     [Tooltip("Правая боковая пушка: выстрел вправо-вверх под 45°.")]
@@ -72,7 +72,7 @@ public class ShipScript : MonoBehaviour
 
         Ship.rotation = Quaternion.Euler(Ship.linearVelocity.z * tilt, 0, -Ship.linearVelocity.x * tilt);
 
-        // Fire1 — левая кнопка мыши (стандартная ось Unity); выстрел с паузой shotDelay.
+        // Fire1 — левая кнопка мыши (стандартная ось Unity); основная пушка.
         if (Input.GetButton("Fire1"))
         {
             if (Time.time > nextShotTime && LaserShot != null && LaserGun != null)
@@ -80,8 +80,11 @@ public class ShipScript : MonoBehaviour
                 Instantiate(LaserShot, LaserGun.position, Quaternion.identity);
                 nextShotTime = Time.time + shotDelay;
             }
+        }
 
-            // Боковые пушки: в 4 раза меньше, в 4 раза чаще, под углом ±45°.
+        // Fire2 — правая кнопка мыши: боковые пушки, 4 раза меньше и чаще, ±45°.
+        if (Input.GetButton("Fire2"))
+        {
             if (Time.time > nextSideShotTime && LaserShot != null)
             {
                 FireSideGun(LaserGunLeft, -45f);
@@ -98,10 +101,5 @@ public class ShipScript : MonoBehaviour
 
         GameObject shot = Instantiate(LaserShot, gun.position, Quaternion.Euler(0f, yaw, 0f));
         shot.transform.localScale = Vector3.one * sideShotScale;
-
-        // Боковые пушки стреляют намного чаще, поэтому их звук тише.
-        AudioSource shotAudio = shot.GetComponent<AudioSource>();
-        if (shotAudio != null)
-            shotAudio.volume = 0.12f;
     }
 }

@@ -1,11 +1,9 @@
-using System.Collections;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Центральная логика игры: меню и старт, счёт, жизни и щиты, время, бонусы,
-/// появление врагов, окончание игры и перезапуск сцены.
+/// Центральная логика урока 3: меню и старт, счёт, жизни, щиты, время,
+/// появление аптечек и врагов, окончание игры при потере всех жизней.
 /// </summary>
 public class GameControllerScript : MonoBehaviour
 {
@@ -17,21 +15,14 @@ public class GameControllerScript : MonoBehaviour
     public Text livesText;
     public Text shieldsText;
     public Text bonusText;
-    public Text difficultyText;
     public GameObject menu;
     public Button startButton;
-    public GameObject gameOverPanel;
-    public Text finalScoreText;
-    public Text finalTimeText;
-    public Button restartButton;
 
     [Header("Игрок")]
     public GameObject ship;
     public GameObject shieldVisual;
     public GameObject shipExplosionPrefab;
     public int startingLives = 3;
-    public int maxShields = 3;
-    public float invulnerabilityAfterHit = 0.9f;
     public float shieldBaseScale = 7.6f;
     public float shieldScalePerExtra = 0.45f;
 
@@ -50,11 +41,8 @@ public class GameControllerScript : MonoBehaviour
     private int score = 0;
 
     private float startTime;
-    private float finalTime;
-    private float invulnerableUntil;
     private float nextBonusTime;
     private float nextEnemySpawnTime;
-    private Coroutine flickerCoroutine;
 
     private void Awake()
     {
@@ -77,14 +65,9 @@ public class GameControllerScript : MonoBehaviour
 
         if (startButton != null)
             startButton.onClick.AddListener(StartGame);
-        if (restartButton != null)
-            restartButton.onClick.AddListener(RestartGame);
 
         if (menu != null)
             menu.SetActive(true);
-        if (gameOverPanel != null)
-            gameOverPanel.SetActive(false);
-
         if (ship != null)
             ship.SetActive(true);
 
@@ -105,9 +88,6 @@ public class GameControllerScript : MonoBehaviour
             float remaining = Mathf.Max(0f, nextBonusTime - Time.time);
             bonusText.text = "Бонус через: " + Mathf.CeilToInt(remaining) + " с";
         }
-
-        if (difficultyText != null && DifficultyController.Instance != null)
-            difficultyText.text = "Сложность: " + DifficultyController.Instance.level;
 
         // Аптечка-бонус: первая через 10 секунд после старта, далее каждые 10 секунд.
         int safety = 0;
@@ -136,7 +116,6 @@ public class GameControllerScript : MonoBehaviour
         score = 0;
         lives = startingLives;
         shields = 0;
-        invulnerableUntil = 0f;
 
         startTime = Time.time;
         nextBonusTime = startTime + bonusInterval;
@@ -144,21 +123,10 @@ public class GameControllerScript : MonoBehaviour
 
         if (menu != null)
             menu.SetActive(false);
-        if (gameOverPanel != null)
-            gameOverPanel.SetActive(false);
         if (ship != null)
             ship.SetActive(true);
 
-        if (DifficultyController.Instance != null)
-            DifficultyController.Instance.ResetDifficulty();
-
         UpdateAllUI();
-    }
-
-    public void RestartGame()
-    {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     public void IncreaseScore(int increment)
@@ -171,46 +139,39 @@ public class GameControllerScript : MonoBehaviour
             scoreText.text = "Score: " + score;
     }
 
-    /// <summary>Вызывается при подборе аптечки. Даёт один щит (не больше maxShields).</summary>
     public void AddShield()
     {
         if (!isStarted || isGameOver)
             return;
 
-        shields = Mathf.Min(shields + 1, maxShields);
+        shields++;
         UpdateShieldsUI();
     }
 
     /// <summary>
     /// Корабль получил удар. Сначала тратится щит; когда щитов нет — жизнь.
-    /// При нуле жизней запускается взрыв и экран окончания игры.
+    /// При нуле жизней корабль взрывается и игра заканчивается.
     /// </summary>
     public bool PlayerTookHit()
     {
-        if (!isStarted || isGameOver || Time.time < invulnerableUntil)
+        if (!isStarted || isGameOver)
             return false;
 
         if (shields > 0)
         {
             shields--;
             UpdateShieldsUI();
-            invulnerableUntil = Time.time + invulnerabilityAfterHit;
-            StartFlicker();
             return true;
         }
 
         lives--;
+        UpdateLivesUI();
         if (lives <= 0)
         {
             lives = 0;
             UpdateLivesUI();
             EndGame();
-            return true;
         }
-
-        UpdateLivesUI();
-        invulnerableUntil = Time.time + invulnerabilityAfterHit;
-        StartFlicker();
         return true;
     }
 
@@ -219,8 +180,7 @@ public class GameControllerScript : MonoBehaviour
         if (medkitPrefab == null)
             return;
         float x = Random.Range(-spawnHalfWidth, spawnHalfWidth);
-        // Берём поворот из префаба (спрайт развёрнут в плоскость XZ), иначе
-        // Instantiate с Quaternion.identity повернёт его ребром к камере.
+        // Поворот берём из префаба: спрайт развёрнут в плоскость XZ.
         Instantiate(medkitPrefab, new Vector3(x, 0f, 52f), medkitPrefab.transform.rotation);
     }
 
@@ -239,51 +199,12 @@ public class GameControllerScript : MonoBehaviour
         Instantiate(enemyPrefab, new Vector3(x, 0f, 56f), Quaternion.identity);
     }
 
-    private void StartFlicker()
-    {
-        if (flickerCoroutine != null)
-            StopCoroutine(flickerCoroutine);
-        flickerCoroutine = StartCoroutine(FlickerShip());
-    }
-
-    private IEnumerator FlickerShip()
-    {
-        if (ship == null)
-            yield break;
-
-        Transform model = ship.transform.Find("Prefab5");
-        if (model == null)
-            yield break;
-
-        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
-        float finishTime = Time.time + invulnerabilityAfterHit;
-        bool visible = false;
-        while (Time.time < finishTime)
-        {
-            visible = !visible;
-            foreach (Renderer renderer in renderers)
-                renderer.enabled = visible;
-            yield return new WaitForSeconds(0.07f);
-        }
-
-        foreach (Renderer renderer in renderers)
-            renderer.enabled = true;
-        flickerCoroutine = null;
-    }
-
     private void EndGame()
     {
         if (isGameOver)
             return;
 
         isGameOver = true;
-        finalTime = Time.time - startTime;
-
-        if (flickerCoroutine != null)
-        {
-            StopCoroutine(flickerCoroutine);
-            flickerCoroutine = null;
-        }
 
         if (shipExplosionPrefab != null && ship != null)
             Instantiate(shipExplosionPrefab, ship.transform.position, Quaternion.identity);
@@ -292,17 +213,6 @@ public class GameControllerScript : MonoBehaviour
             shieldVisual.SetActive(false);
         if (ship != null)
             ship.SetActive(false);
-
-        if (timeText != null)
-            timeText.text = "Время: " + finalTime.ToString("0.0") + " с";
-        if (bonusText != null)
-            bonusText.text = "Бонус через: —";
-        if (finalScoreText != null)
-            finalScoreText.text = "Счёт: " + score;
-        if (finalTimeText != null)
-            finalTimeText.text = "Время: " + finalTime.ToString("0.0") + " с";
-        if (gameOverPanel != null)
-            gameOverPanel.SetActive(true);
     }
 
     private void UpdateLivesUI()
@@ -338,7 +248,5 @@ public class GameControllerScript : MonoBehaviour
         UpdateShieldsUI();
         if (bonusText != null)
             bonusText.text = "Бонус через: 10 с";
-        if (difficultyText != null)
-            difficultyText.text = "Сложность: 1";
     }
 }
